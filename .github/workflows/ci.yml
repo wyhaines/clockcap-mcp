@@ -1,0 +1,20 @@
+name: ClockCap CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: crystal-lang/install-crystal@v1
+      - run: crystal tool format --check src spec
+      - run: crystal spec
+      - run: shards build --release

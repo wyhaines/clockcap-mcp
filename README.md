@@ -1,5 +1,9 @@
 # ClockCap
 
+[![ClockCap CI](https://img.shields.io/github/actions/workflow/status/wyhaines/clockcap-mcp/ci.yml?branch=main&style=for-the-badge&logo=github)](https://github.com/wyhaines/clockcap-mcp/actions/workflows/ci.yml)
+[![GitHub release](https://img.shields.io/github/release/wyhaines/clockcap-mcp.svg?style=for-the-badge)](https://github.com/wyhaines/clockcap-mcp/releases)
+![GitHub commits since latest release (by SemVer)](https://img.shields.io/github/commits-since/wyhaines/clockcap-mcp/latest?style=for-the-badge)
+
 ClockCap is a small Linux MCP server for managing CPU frequency caps when you are running heavy workloads. It talks directly to the kernel's CPUFreq policies, lets you adjust caps on the fly, and saves named profiles so you can switch between configurations without having to remember the numbers. Both the unprivileged stdio MCP server and the shared local writer live in the same Crystal binary.
 
 ## Tools
@@ -70,3 +74,6 @@ bin/clockcap-mcp daemon --socket /tmp/clockcap-demo.sock --cpufreq-root ./fixtur
 bin/clockcap-mcp serve --socket /tmp/clockcap-demo.sock
 
 ```
+
+![GitHub code size in bytes](https://img.shields.io/github/languages/code-size/wyhaines/clockcap-mcp?style=for-the-badge)
+![GitHub issues](https://img.shields.io/github/issues/wyhaines/clockcap-mcp?style=for-the-badge)
