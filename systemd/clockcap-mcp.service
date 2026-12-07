@@ -1,0 +1,17 @@
+[Unit]
+Description=ClockCap CPU frequency policy writer
+Requires=clockcap-mcp.socket
+After=clockcap-mcp.socket
+
+[Service]
+ExecStart=/usr/local/bin/clockcap-mcp daemon
+StateDirectory=clockcap-mcp
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
+ReadOnlyPaths=/sys
+ReadWritePaths=/sys/devices/system/cpu/cpufreq

@@ -1,0 +1,12 @@
+[Unit]
+Description=ClockCap MCP local writer socket
+
+[Socket]
+ListenStream=/run/clockcap-mcp.sock
+SocketUser=root
+SocketGroup=clockcap
+SocketMode=0660
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target
