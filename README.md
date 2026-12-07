@@ -27,6 +27,18 @@ Under the hood, the writer serializes requests across clients so nothing steps o
 
 ## Build and install
 
+### Download a prebuilt binary
+
+Download the archive matching `uname -m` (`x86_64` or `aarch64`) and `SHA256SUMS` from [GitHub Releases](https://github.com/wyhaines/clockcap-mcp/releases). Each archive includes a statically linked Linux binary and the systemd unit files.
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS &&
+  tar -xzf "clockcap-mcp-linux-$(uname -m).tar.gz" &&
+  cd clockcap-mcp
+```
+
+### Build from source
+
 You'll need Crystal 1.18 or later and Shards on Linux. There are no third-party shard dependencies to pull in.
 
 ```sh
@@ -34,6 +46,8 @@ shards build --release
 crystal spec
 
 ```
+
+### Install the writer
 
 On a systemd host, install the binary and unit files, then add the local account that runs your MCP client to the `clockcap` group so it can talk to the writer's Unix socket.
 

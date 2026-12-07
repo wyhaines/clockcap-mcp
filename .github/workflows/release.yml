@@ -1,0 +1,89 @@
+name: Release binaries
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-assets-${{ github.event.release.id }}
+
+jobs:
+  build:
+    name: Linux ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    env:
+      ASSET_NAME: clockcap-mcp-linux-${{ matrix.arch }}
+      CRYSTAL_IMAGE: docker.io/crystallang/crystal:1.22.3-alpine@sha256:450f111328d83be86117c96a795e3ebb1694f6249c45041f94e1a571ccf935ec
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Test, build and package
+        run: |
+          dist="$RUNNER_TEMP/clockcap-release"
+          mkdir -p "$dist"
+          docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp \
+            --volume "$GITHUB_WORKSPACE:/source:ro" --volume "$dist:/dist" \
+            --workdir /tmp "$CRYSTAL_IMAGE" sh -ec '
+              mkdir clockcap-mcp
+              cd clockcap-mcp
+              cp -r /source/src /source/spec /source/systemd /source/shard.yml /source/README.md /source/LICENSE .
+              crystal spec
+              shards build --release --static --no-debug
+              tar -czf "/dist/$1.tar.gz" -C /tmp clockcap-mcp/bin/clockcap-mcp \
+                clockcap-mcp/systemd clockcap-mcp/README.md clockcap-mcp/LICENSE
+            ' sh "$ASSET_NAME"
+
+      - name: Verify packaged binary
+        run: |
+          tar -xzf "$RUNNER_TEMP/clockcap-release/$ASSET_NAME.tar.gz" -C "$RUNNER_TEMP"
+          binary="$RUNNER_TEMP/clockcap-mcp/bin/clockcap-mcp"
+          headers=$(readelf --program-headers --wide "$binary")
+          if grep -qw INTERP <<<"$headers"; then
+            echo "::error::Release binary has a dynamic interpreter"
+            exit 1
+          fi
+          "$binary" --version
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.ASSET_NAME }}
+          path: ${{ runner.temp }}/clockcap-release/${{ env.ASSET_NAME }}.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: clockcap-mcp-linux-*
+          merge-multiple: true
+
+      - name: Attach binaries and checksums to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          packages=(clockcap-mcp-linux-x86_64.tar.gz clockcap-mcp-linux-aarch64.tar.gz)
+          sha256sum "${packages[@]}" > SHA256SUMS
+          gh release upload --repo "$GITHUB_REPOSITORY" --clobber -- \
+            "$RELEASE_TAG" "${packages[@]}" SHA256SUMS
