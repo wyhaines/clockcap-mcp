@@ -1,36 +1,37 @@
 # ClockCap
 
-ClockCap is a Linux MCP server for adjusting CPU frequency caps during heavy workloads. It reads and writes the kernel's CPUFreq policies and saves named sets of caps for reuse. The same Crystal binary runs the stdio MCP server and a shared local writer.
+ClockCap is a small Linux MCP server for managing CPU frequency caps when you are running heavy workloads. It talks directly to the kernel's CPUFreq policies, lets you adjust caps on the fly, and saves named profiles so you can switch between configurations without having to remember the numbers. Both the unprivileged stdio MCP server and the shared local writer live in the same Crystal binary.
 
 ## Tools
 
 | Tool | Arguments | Result |
 | --- | --- | --- |
-| `list_clock_caps` | | Live cap, minimum, hardware maximum, and CPU membership for each policy |
+| `list_clock_caps` |  | Live cap, minimum, hardware maximum, and CPU membership for each policy |
 | `set_cpu_cap` | `cpu`, `max_khz` | Set the cap for the specified logical CPU's policy and report the applied value |
-| `list_profiles` | | Saved profile names |
+| `list_profiles` |  | Saved profile names |
 | `show_profile` | `name` | The policies, CPU membership, and caps saved in a profile |
 | `apply_profile` | `name` | Apply the saved caps and report the resulting policies |
 | `save_profile` | `name` | Snapshot the current caps under a new name |
 | `replace_profile` | `name` | Atomically overwrite an existing profile with the current caps |
 | `delete_profile` | `name` | Delete a saved profile |
 
-Frequencies are integer kHz. For example, `{"cpu":10,"max_khz":3600000}` caps the policy for logical CPU 10 at 3.6 GHz. A policy can contain several logical CPUs. Setting its cap affects every CPU listed in the result.
+All frequencies are expressed in integer kHz -- for example, `{"cpu":10,"max_khz":3600000}` caps the policy containing logical CPU 10 at 3.6 GHz. Because a single CPUFreq policy often covers several logical CPUs, changing its cap will affect every CPU listed in the response, not just the one you passed in.
 
-Profile names are case-sensitive and use 1–64 ASCII letters, digits, underscores, or hyphens, starting with a letter or digit. `save_profile` requires a new name. `replace_profile` and `delete_profile` require an existing name. Use `apply_profile` to change live caps from a saved profile.
+Profile names are case-sensitive and can be 1–64 characters long using ASCII letters, digits, underscores, or hyphens, as long as they start with a letter or digit. `save_profile` expects a name that doesn't exist yet, while `replace_profile` and `delete_profile` expect one that does. When you want to actually load a saved profile onto the machine, use `apply_profile`.
 
-The writer serializes operations from different clients. It checks the current CPU topology and frequency bounds before applying a profile, verifies changed caps by reading them back, and attempts to restore the previous caps if a write fails. Stop any existing loop that writes the same CPUFreq caps before using ClockCap. Profiles persist in `/var/lib/clockcap-mcp/profiles`. Use `apply_profile` after a reboot or driver reset to restore a saved set of caps.
+Under the hood, the writer serializes requests across clients so nothing steps on each other. Before applying a profile, it checks the current CPU topology and frequency bounds; after writing a cap, it reads the value back to verify that it stuck, and attempts to roll back to the previous caps if something fails mid-write. If you already have another script or loop writing to the same CPUFreq caps, you'll want to stop it before using ClockCap so the two aren't fighting over the same files. Saved profiles live in `/var/lib/clockcap-mcp/profiles` and persist across reboots, so you can just call `apply_profile` after a reboot or driver reset to put things back where you want them.
 
 ## Build and install
 
-Build with Crystal 1.18 or later and Shards on Linux. There are no third-party shards.
+You'll need Crystal 1.18 or later and Shards on Linux. There are no third-party shard dependencies to pull in.
 
 ```sh
 shards build --release
 crystal spec
+
 ```
 
-On a systemd host, install the writer and grant the local account running the MCP client access to its Unix socket.
+On a systemd host, install the binary and unit files, then add the local account that runs your MCP client to the `clockcap` group so it can talk to the writer's Unix socket.
 
 ```sh
 getent group clockcap >/dev/null || sudo groupadd --system clockcap
@@ -39,11 +40,12 @@ sudo install -m 0755 bin/clockcap-mcp /usr/local/bin/clockcap-mcp
 sudo install -m 0644 systemd/clockcap-mcp.socket systemd/clockcap-mcp.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now clockcap-mcp.socket
+
 ```
 
-Start a fresh login session after changing group membership. Membership in `clockcap` grants access to host CPU cap and profile operations. The MCP client launches the unprivileged stdio process. Systemd starts the writer on the first socket request.
+You will need to start a fresh login session for the group change to take effect. Keep in mind that membership in `clockcap` is what grants access to host CPU cap and profile operations. From there, your MCP client just launches the unprivileged stdio process, and systemd will spin up the writer automatically on the first socket request.
 
-Register this stdio server in your MCP client:
+Register the stdio server in your MCP client configuration:
 
 ```json
 {
@@ -54,15 +56,17 @@ Register this stdio server in your MCP client:
     }
   }
 }
+
 ```
 
-Call `list_clock_caps` to confirm the writer is reachable, then use `save_profile` to capture your current caps before tuning.
+Once it's wired up, call `list_clock_caps` to make sure the writer is reachable. It's a good idea to run `save_profile` right away to snapshot your baseline caps before you start tuning anything.
 
 ## Development
 
-The specs use temporary CPUFreq trees. To run the writer in the foreground against your own fixture, pass a directory containing `policy*` subdirectories with `related_cpus`, `scaling_min_freq`, `scaling_max_freq`, and `cpuinfo_max_freq` files.
+The test suite runs against temporary CPUFreq directory trees rather than touching your live system. If you want to run the writer in the foreground against your own fixture, point it at a directory containing `policy*` subdirectories with `related_cpus`, `scaling_min_freq`, `scaling_max_freq`, and `cpuinfo_max_freq` files:
 
 ```sh
 bin/clockcap-mcp daemon --socket /tmp/clockcap-demo.sock --cpufreq-root ./fixture --state-dir ./state
 bin/clockcap-mcp serve --socket /tmp/clockcap-demo.sock
+
 ```
